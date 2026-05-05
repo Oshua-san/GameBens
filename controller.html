@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Controller Pemain</title>
+    <style>
+        body { font-family: sans-serif; background: #ecf0f1; text-align: center; margin: 0; display: flex; flex-direction: column; height: 100vh; }
+        .screen { display: none; padding: 20px; flex: 1; }
+        .screen.active { display: flex; flex-direction: column; justify-content: center; }
+        input { padding: 15px; font-size: 18px; width: 80%; margin-bottom: 20px; text-align: center; border-radius: 10px; border: 2px solid #ccc; }
+        button.btn-join { padding: 15px; font-size: 18px; background: #27ae60; color: white; border: none; border-radius: 10px; width: 80%; cursor: pointer; }
+        button.btn-join:disabled { background: #95a5a6; cursor: not-allowed; }
+        
+        /* Tambahan info tim */
+        .team-badge { display: inline-block; padding: 5px 15px; border-radius: 20px; color: white; font-weight: bold; font-size: 14px; margin-bottom: 10px; }
+        .team-kiri { background-color: #f39c12; }
+        .team-kanan { background-color: #e74c3c; }
+
+        .grid-pad { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; height: 100%; padding: 10px; }
+        .pad-btn { font-size: 40px; font-weight: bold; color: white; border: none; border-radius: 15px; cursor: pointer; }
+        .pad-btn:active { opacity: 0.7; }
+        .pad-btn:disabled { background: #95a5a6 !important; cursor: not-allowed; }
+        #btn-A { background: #e74c3c; } #btn-B { background: #3498db; }
+        #btn-C { background: #f1c40f; } #btn-D { background: #2ecc71; }
+        #status-text { font-size: 20px; font-weight: bold; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div id="login-screen" class="screen active">
+    <h2>Kuartet Controller</h2>
+    <input type="text" id="nama" placeholder="Nama Kamu" maxlength="10">
+    <button class="btn-join" id="btn-login" onclick="join()">Masuk Game</button>
+</div>
+
+<div id="pad-screen" class="screen">
+    <!-- Info Tim -->
+    <div id="team-info" class="team-badge">Memuat Tim...</div>
+    
+    <div id="status-text">Perhatikan Layar Utama!</div>
+    <div class="grid-pad">
+        <button class="pad-btn" id="btn-A" onclick="jawab('A')" disabled>A</button>
+        <button class="pad-btn" id="btn-B" onclick="jawab('B')" disabled>B</button>
+        <button class="pad-btn" id="btn-C" onclick="jawab('C')" disabled>C</button>
+        <button class="pad-btn" id="btn-D" onclick="jawab('D')" disabled>D</button>
+    </div>
+</div>
+
+<script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbyeeD4mVd3ttYS8o4Yra-bw6AVcxZI5JQfiqXNJu1bqz9Wuclf0tw-NCEgTUnrg3241/exec"; // PASTIKAN GANTI DENGAN URL GAS KAMU
+    let mySlot = 0;
+    let soalAktifSekarang = 0;
+    let jawabanBenar = "";
+    let sudahJawab = false;
+
+    async function apiPost(data) { const res = await fetch(API_URL, { method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify(data) }); return await res.json(); }
+    async function apiGet(action, params="") { const res = await fetch(`${API_URL}?action=${action}${params}`); return await res.json(); }
+
+    async function join() {
+        const inputNama = document.getElementById('nama');
+        const btnLogin = document.getElementById('btn-login');
+        const nama = inputNama.value.trim();
+        if(!nama) return alert("Nama tidak boleh kosong!");
+
+        btnLogin.disabled = true; inputNama.disabled = true; btnLogin.innerText = "Memuat...";
+        const res = await apiPost({ action: "joinGame", nama: nama });
+        
+        if(res.status === "success") {
+            mySlot = res.player_slot;
+            
+            // Tentukan tim berdasarkan slot
+            const teamBadge = document.getElementById('team-info');
+            if(mySlot === 1 || mySlot === 3) {
+                teamBadge.innerText = "🛡️ KAMU TIM KIRI";
+                teamBadge.className = "team-badge team-kiri";
+            } else {
+                teamBadge.innerText = "⚔️ KAMU TIM KANAN";
+                teamBadge.className = "team-badge team-kanan";
+            }
+
+            document.getElementById('login-screen').classList.remove('active');
+            document.getElementById('pad-screen').classList.add('active');
+            mulaiPolling();
+        } else { 
+            alert(res.message || "Room penuh."); 
+            btnLogin.disabled = false; inputNama.disabled = false; btnLogin.innerText = "Masuk Game";
+        }
+    }
+
+    function mulaiPolling() {
+        setInterval(async () => {
+            const res = await apiGet("getGameState");
+            if(res.status === "success") {
+                const soalHost = res.data.soal_aktif;
+                const statusHost = res.data.status_game;
+                
+                if(statusHost === "Terjawab" && !sudahJawab) {
+                    toggleTombol(true);
+                    document.getElementById('status-text').innerText = "Keduluan / Tertembak!";
+                    document.getElementById('status-text').style.color = "orange";
+                }
+
+                if(soalHost > 0 && soalHost !== soalAktifSekarang && statusHost === "Bermain") {
+                    soalAktifSekarang = soalHost;
+                    sudahJawab = false;
+                    document.getElementById('status-text').innerText = "SILAKAN JAWAB!";
+                    document.getElementById('status-text').style.color = "black";
+                    
+                    const dataSoal = await apiGet("getSoal", `&id=${soalAktifSekarang}`);
+                    jawabanBenar = dataSoal.data.jawaban_benar;
+                    toggleTombol(false);
+                }
+            }
+        }, 1500); // Polling disamakan 1.5 detik
+    }
+
+   async function jawab(pilihan) {
+        if(sudahJawab) return;
+        sudahJawab = true;
+        toggleTombol(true);
+
+        // PERBAIKAN 1: Langsung ubah teks di HP agar pemain tidak merasa lag/loading
+        document.getElementById('status-text').innerText = "Mengirim Serangan...";
+        document.getElementById('status-text').style.color = "#3498db";
+
+        const isCorrect = (pilihan === jawabanBenar);
+
+        // Mengirim ke database
+        const res = await apiPost({ action: "submitAnswer", playerIndex: mySlot, isCorrect: isCorrect, soalAktif: soalAktifSekarang });
+
+        // Evaluasi respon dari server
+        if (res.status === "benar") {
+            document.getElementById('status-text').innerText = "SERANGAN SUKSES!";
+            document.getElementById('status-text').style.color = "green";
+        } else if (res.status === "terlambat") {
+            document.getElementById('status-text').innerText = "KEDULUAN TEMANMU!";
+            document.getElementById('status-text').style.color = "orange";
+        } else {
+            document.getElementById('status-text').innerText = "SALAH! SERANGAN GAGAL";
+            document.getElementById('status-text').style.color = "red";
+        }
+    }
+
+    function toggleTombol(mati) { document.querySelectorAll('.pad-btn').forEach(btn => btn.disabled = mati); }
+</script>
+</body>
+</html>

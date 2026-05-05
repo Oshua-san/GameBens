@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Battle Arena - Kuartet Trivia</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #1e272e; color: white; margin: 0; padding: 0; overflow: hidden; }
+        .top-panel { background: #2f3640; padding: 20px; text-align: center; border-bottom: 4px solid #f1c40f; position: relative; z-index: 10; }
+        .question { font-size: 24px; font-weight: bold; color: #f1c40f; margin-bottom: 15px; }
+        .options { display: flex; justify-content: center; gap: 15px; }
+        .opt-box { background: #3498db; padding: 10px 20px; font-size: 18px; border-radius: 8px; font-weight: bold; min-width: 100px; }
+        .timer { font-size: 20px; color: #e74c3c; font-weight: bold; margin-top: 10px; }
+        .battlefield { display: flex; justify-content: space-between; align-items: flex-end; height: calc(100vh - 200px); padding: 0 50px; position: relative; }
+        .tower { width: 180px; height: 350px; background: #7f8c8d; border: 4px solid #2c3e50; border-bottom: none; border-radius: 10px 10px 0 0; position: relative; display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; box-shadow: inset 0 0 20px rgba(0,0,0,0.5); transition: transform 0.1s; }
+        .tower::before { content: ""; position: absolute; top: -20px; left: -4px; width: calc(100% + 8px); height: 20px; background: repeating-linear-gradient(90deg, #7f8c8d 0, #7f8c8d 20px, transparent 20px, transparent 40px); border-bottom: 4px solid #2c3e50; }
+        .shake { animation: shake 0.5s ease-in-out; }
+        @keyframes shake { 0% { transform: translateX(0); } 25% { transform: translateX(-10px); } 50% { transform: translateX(10px); } 75% { transform: translateX(-10px); } 100% { transform: translateX(0); } }
+        .player-hole { width: 120px; height: 60px; background: #2c3e50; border-radius: 5px; border: 3px solid #34495e; display: flex; justify-content: center; align-items: center; text-align: center; font-weight: bold; font-size: 14px; color: #bdc3c7; box-shadow: inset 0 10px 10px rgba(0,0,0,0.8); }
+        .player-hole.active { background: #f39c12; color: #fff; border-color: #f1c40f; box-shadow: 0 0 15px #f39c12; }
+        .player-hole.active-right { background: #e74c3c; color: #fff; border-color: #c0392b; box-shadow: 0 0 15px #e74c3c; }
+        .hp-container { position: absolute; top: -70px; width: 100%; background: #2d3436; border: 3px solid #fff; height: 25px; border-radius: 15px; overflow: hidden; }
+        .hp-bar { height: 100%; background: #2ecc71; width: 100%; transition: width 0.5s ease, background-color 0.5s ease; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: bold; color: black; }
+        .projectile { position: absolute; width: 30px; height: 30px; background: radial-gradient(circle, #fff, #f1c40f, #e74c3c); border-radius: 50%; box-shadow: 0 0 20px #e74c3c; display: none; z-index: 20; transition: left 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+        .admin-panel { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); }
+        button { padding: 10px 20px; font-size: 14px; cursor: pointer; background: #95a5a6; color: white; border: none; border-radius: 5px; margin: 0 5px; font-weight: bold; }
+        button:hover { background: #7f8c8d; }
+        #win-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 100; justify-content: center; align-items: center; flex-direction: column; }
+        .win-box { background: #f1c40f; color: #2c3e50; padding: 40px; border-radius: 20px; text-align: center; box-shadow: 0 0 50px #f1c40f; animation: pop 0.5s ease-out; }
+        .win-box h1 { margin: 0; font-size: 40px; text-transform: uppercase; }
+        .win-box img { width: 180px; border-radius: 10px; margin: 20px 0; }
+        .win-box p { font-size: 26px; font-weight: bold; margin-top: 10px; line-height: 1.4; }
+        .hp-stats { font-size: 18px; margin-top: 10px; font-weight: bold; color: #2c3e50; background: rgba(255,255,255,0.6); padding: 10px; border-radius: 10px; }
+        @keyframes pop { 0% { transform: scale(0.5); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div class="top-panel">
+    <div class="question" id="q-text">Kumpulkan pemain. Menunggu game dimulai...</div>
+    <div class="options">
+        <div class="opt-box" id="opt-A">A</div>
+        <div class="opt-box" id="opt-B">B</div>
+        <div class="opt-box" id="opt-C">C</div>
+        <div class="opt-box" id="opt-D">D</div>
+    </div>
+    <div class="timer" id="timer-text">Waktu: <span id="time-left">0</span>s</div>
+</div>
+
+<div class="battlefield" id="arena">
+    <div class="tower" id="tower-kiri">
+        <div class="hp-container"><div class="hp-bar" id="hp-bar-kiri">100 HP</div></div>
+        <div class="player-hole" id="slot-0">Kosong (P1)</div>
+        <div class="player-hole" id="slot-2">Kosong (P3)</div>
+    </div>
+    <div class="projectile" id="fireball"></div>
+    <div class="tower" id="tower-kanan">
+        <div class="hp-container"><div class="hp-bar" id="hp-bar-kanan">100 HP</div></div>
+        <div class="player-hole" id="slot-1">Kosong (P2)</div>
+        <div class="player-hole" id="slot-3">Kosong (P4)</div>
+    </div>
+</div>
+
+<div class="admin-panel">
+    <button onclick="reset()">Reset Ruangan</button>
+    <button onclick="mulaiGame()" style="background: #27ae60;" id="btn-mulai">Mulai Battle >></button>
+</div>
+
+<div id="win-modal">
+    <div class="win-box">
+        <h1>🏆 PERTEMPURAN SELESAI 🏆</h1>
+        <img src="https://media.giphy.com/media/26BRv0ThflsHCqDrG/giphy.gif" alt="Love Animation">
+        <p id="winner-text">Pemenang: Tim ...</p>
+        <div class="hp-stats" id="hp-stats">Sisa HP - Tim Kiri: 0 | Tim Kanan: 0</div>
+        <button onclick="reset()" style="margin-top:20px; background:#2c3e50; color:white;">Main Lagi</button>
+    </div>
+</div>
+
+<script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbyeeD4mVd3ttYS8o4Yra-bw6AVcxZI5JQfiqXNJu1bqz9Wuclf0tw-NCEgTUnrg3241/exec"; 
+    
+    // VARIABEL BARU UNTUK SOAL ACAK
+    let listSoalAcak = [];
+    let indexSoalSaatIni = 0;
+    
+    let currentSoal = 0;
+    let isWaitingNext = false;
+    let timerInterval = null;
+    let timeLeft = 0;
+    
+    let hpKiri = 100;
+    let hpKanan = 100;
+    let prevScores = [0, 0, 0, 0];
+
+    let currentStreakPlayer = -1;
+    let streakCount = 0;
+    let globalPlayers = [];
+
+    async function apiGet(action, params="") { const res = await fetch(`${API_URL}?action=${action}${params}`); return await res.json(); }
+    async function apiPost(data) { const res = await fetch(API_URL, { method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify(data) }); return await res.json(); }
+
+    function getRandomDamage() {
+        const rand = Math.random() * 100;
+        if (rand < 80) return 10;
+        if (rand < 90) return 20;
+        if (rand < 95) return 30;
+        if (rand < 98) return 40;
+        return 50;
+    }
+
+    function getRandomHeal() {
+        const rand = Math.random() * 100;
+        if (rand < 90) return 5;
+        if (rand < 98) return 10;
+        return 15;
+    }
+
+    // FUNGSI MENGACAK ARRAY
+    function acakUrutan(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    setInterval(async () => {
+        const res = await apiGet("getGameState");
+        if(res.status !== "success") return;
+        
+        const p = res.data.players;
+        const statusGame = res.data.status_game;
+        globalPlayers = p; 
+
+        updatePlayerSlot(0, p[0].nama, 'active');
+        updatePlayerSlot(1, p[1].nama, 'active-right');
+        updatePlayerSlot(2, p[2].nama, 'active');
+        updatePlayerSlot(3, p[3].nama, 'active-right');
+
+        let attackerTeam = -1; 
+        let attackerPlayer = -1;
+        for(let i=0; i<4; i++) {
+            if(p[i].skor > prevScores[i]) {
+                attackerTeam = (i === 0 || i === 2) ? 0 : 1;
+                attackerPlayer = i;
+                break;
+            }
+        }
+
+        if(attackerTeam !== -1 && statusGame === "Terjawab" && !isWaitingNext) {
+            isWaitingNext = true;
+            clearInterval(timerInterval);
+
+            let damageDealt = getRandomDamage();
+            let healMessage = "";
+
+            if (currentStreakPlayer === attackerPlayer) {
+                streakCount++;
+            } else {
+                currentStreakPlayer = attackerPlayer;
+                streakCount = 1;
+            }
+
+            if (streakCount === 3) {
+                let healGained = getRandomHeal();
+                if (attackerTeam === 0) hpKiri += healGained;
+                else hpKanan += healGained;
+                
+                streakCount = 0; 
+                healMessage = ` | COMBO 3X! +${healGained} HP 💚`;
+            }
+
+            let teamName = attackerTeam === 0 ? "KIRI" : "KANAN";
+            if (attackerTeam === 0) hpKanan -= damageDealt;
+            else hpKiri -= damageDealt;
+
+            document.getElementById('q-text').innerText = `💥 TIM ${teamName} MENYERANG -${damageDealt} HP! ${healMessage}`;
+
+            shootProjectile(attackerTeam);
+
+            setTimeout(() => {
+                updateHPUI();
+                checkWinner(p);
+                
+                if(hpKiri > 0 && hpKanan > 0) {
+                    setTimeout(() => { nextSoal(); isWaitingNext = false; }, 2500);
+                }
+            }, 500);
+        }
+
+        prevScores = [p[0].skor, p[1].skor, p[2].skor, p[3].skor];
+    }, 1500);
+
+    function updatePlayerSlot(index, nama, activeClass) {
+        const slot = document.getElementById(`slot-${index}`);
+        if(nama) { slot.innerText = nama; slot.classList.add(activeClass); } 
+        else { slot.innerText = `Kosong (P${index+1})`; slot.className = "player-hole"; }
+    }
+
+    function updateHPUI() {
+        const barKiri = document.getElementById('hp-bar-kiri');
+        const barKanan = document.getElementById('hp-bar-kanan');
+        
+        const displayKiri = Math.max(0, hpKiri);
+        const displayKanan = Math.max(0, hpKanan);
+
+        barKiri.style.width = Math.min(100, displayKiri) + "%";
+        barKiri.innerText = displayKiri + " HP";
+        barKanan.style.width = Math.min(100, displayKanan) + "%";
+        barKanan.innerText = displayKanan + " HP";
+
+        barKiri.style.background = (displayKiri <= 30) ? "#e74c3c" : "#2ecc71";
+        barKanan.style.background = (displayKanan <= 30) ? "#e74c3c" : "#2ecc71";
+    }
+
+    function shootProjectile(attackerTeam) {
+        const fireball = document.getElementById('fireball');
+        const towerKiri = document.getElementById('tower-kiri');
+        const towerKanan = document.getElementById('tower-kanan');
+        
+        fireball.style.display = "block";
+        fireball.style.bottom = "150px";
+
+        if(attackerTeam === 0) {
+            fireball.style.left = "200px";
+            setTimeout(() => { 
+                fireball.style.left = "calc(100% - 230px)"; 
+                setTimeout(() => { 
+                    fireball.style.display = "none"; 
+                    towerKanan.classList.add("shake");
+                    setTimeout(() => towerKanan.classList.remove("shake"), 500);
+                }, 400);
+            }, 50);
+        } else {
+            fireball.style.left = "calc(100% - 230px)";
+            setTimeout(() => { 
+                fireball.style.left = "200px"; 
+                setTimeout(() => { 
+                    fireball.style.display = "none"; 
+                    towerKiri.classList.add("shake");
+                    setTimeout(() => towerKiri.classList.remove("shake"), 500);
+                }, 400);
+            }, 50);
+        }
+    }
+
+    function checkWinner(p, isSoalHabis = false) {
+        if(hpKiri <= 0 || hpKanan <= 0 || isSoalHabis) {
+            document.getElementById('win-modal').style.display = "flex";
+            let winnerNames = "";
+            let stats = `Sisa HP => Tim Kiri: ${Math.max(0, hpKiri)} | Tim Kanan: ${Math.max(0, hpKanan)}`;
+
+            if(hpKiri > hpKanan) {
+                const n1 = p[0].nama || "P1"; const n2 = p[2].nama || "P3";
+                winnerNames = `TIM KIRI MENANG!<br><small>(${n1} & ${n2})</small>`;
+            } else if (hpKanan > hpKiri) {
+                const n1 = p[1].nama || "P2"; const n2 = p[3].nama || "P4";
+                winnerNames = `TIM KANAN MENANG!<br><small>(${n1} & ${n2})</small>`;
+            } else {
+                winnerNames = `HASIL SERI!<br><small>Pertahanan Sama Kuat</small>`;
+            }
+            
+            document.getElementById('winner-text').innerHTML = winnerNames;
+            document.getElementById('hp-stats').innerHTML = stats;
+        }
+    }
+
+    // FUNGSI MULAI GAME DIPERBARUI UNTUK FETCH SEMUA ID LALU ACAK
+    async function mulaiGame() { 
+        document.getElementById('btn-mulai').disabled = true;
+        document.getElementById('q-text').innerText = "Menyiapkan dan Mengacak Bank Soal...";
+        
+        hpKiri = 100; hpKanan = 100; updateHPUI();
+
+        // Ambil semua ID dari database
+        const res = await apiGet("getAllSoalId");
+        if(res.status === "success" && res.data.length > 0) {
+            listSoalAcak = acakUrutan(res.data); // Acak urutan ID-nya
+            indexSoalSaatIni = 0;
+            nextSoal();
+        } else {
+            alert("Gagal mengambil soal! Pastikan Bank Soal tidak kosong.");
+            document.getElementById('btn-mulai').disabled = false;
+        }
+    }
+
+    async function nextSoal() {
+        clearInterval(timerInterval);
+
+        // CEK APAKAH SOAL ACAK SUDAH HABIS
+        if(indexSoalSaatIni >= listSoalAcak.length) {
+            document.getElementById('q-text').innerText = "Semua Bank Soal Habis!";
+            document.getElementById('q-text').style.color = "white";
+            checkWinner(globalPlayers, true); 
+            return; // Hentikan fungsi di sini
+        }
+
+        // Tentukan Soal yang aktif berdasarkan array acak
+        currentSoal = listSoalAcak[indexSoalSaatIni];
+        indexSoalSaatIni++;
+
+        document.getElementById('q-text').innerText = "Memuat soal...";
+        document.getElementById('q-text').style.color = "#f1c40f";
+        
+        const res = await apiGet("getSoal", `&id=${currentSoal}`);
+        if(res.status === "success") {
+            document.getElementById('q-text').innerText = res.data.pertanyaan;
+            document.getElementById('opt-A').innerText = "A. " + res.data.opsi[0];
+            document.getElementById('opt-B').innerText = "B. " + res.data.opsi[1];
+            document.getElementById('opt-C').innerText = "C. " + res.data.opsi[2];
+            document.getElementById('opt-D').innerText = "D. " + res.data.opsi[3];
+            
+            await apiPost({ action: "hostControl", status_game: "Bermain", soal_aktif: currentSoal });
+
+            timeLeft = 30; 
+            document.getElementById('time-left').innerText = timeLeft;
+            
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                if (timeLeft >= 0) {
+                    document.getElementById('time-left').innerText = timeLeft;
+                }
+                
+                if (timeLeft === 0) { 
+                    clearInterval(timerInterval);
+                    document.getElementById('q-text').innerText = "Waktu Habis! Mengecek server...";
+                    document.getElementById('q-text').style.color = "orange";
+                    
+                    setTimeout(() => {
+                        if (!isWaitingNext) {
+                            streakCount = 0; 
+                            currentStreakPlayer = -1;
+                            nextSoal(); 
+                        }
+                    }, 2000);
+                }
+            }, 1000);
+
+        } else {
+            document.getElementById('q-text').innerText = "Gagal memuat soal ID: " + currentSoal;
+        }
+    }
+
+    async function reset() {
+        if(confirm("Yakin ingin mereset dan membersihkan seluruh ruangan?")) {
+            await apiPost({ action: "resetGame" });
+            location.reload(); 
+        }
+    }
+</script>
+</body>
+</html>
